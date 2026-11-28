@@ -3,10 +3,13 @@ package dev.dimension.flare.data.network.mastodon.api
 import de.jensklingenberg.ktorfit.http.Body
 import de.jensklingenberg.ktorfit.http.DELETE
 import de.jensklingenberg.ktorfit.http.Header
+import de.jensklingenberg.ktorfit.http.GET
 import de.jensklingenberg.ktorfit.http.Multipart
 import de.jensklingenberg.ktorfit.http.POST
+import de.jensklingenberg.ktorfit.http.PUT
 import de.jensklingenberg.ktorfit.http.Path
 import dev.dimension.flare.data.network.mastodon.api.model.Poll
+import dev.dimension.flare.data.network.mastodon.api.model.EmojiReaction
 import dev.dimension.flare.data.network.mastodon.api.model.PostStatus
 import dev.dimension.flare.data.network.mastodon.api.model.PostVote
 import dev.dimension.flare.data.network.mastodon.api.model.Status
@@ -14,6 +17,15 @@ import dev.dimension.flare.data.network.mastodon.api.model.UploadResponse
 import io.ktor.client.request.forms.MultiPartFormDataContent
 
 internal interface StatusResources {
+    @GET("api/v1/pleroma/statuses/{id}/reactions")
+    suspend fun reactionAccounts(@Path("id") id: String): List<EmojiReaction>
+
+    @PUT("api/v1/statuses/{id}/emoji_reactions/{emoji}")
+    suspend fun addEmojiReaction(@Path("id") id: String, @Path("emoji") emoji: String): Status
+
+    @DELETE("api/v1/statuses/{id}/emoji_reactions/{emoji}")
+    suspend fun removeEmojiReaction(@Path("id") id: String, @Path("emoji") emoji: String): Status
+
     @POST("api/v1/statuses/{id}/favourite")
     suspend fun favourite(
         @Path("id") id: String,

@@ -11,7 +11,15 @@ import dev.dimension.flare.data.datasource.microblog.DatabaseUpdater
 import dev.dimension.flare.data.datasource.microblog.NotificationFilter
 import dev.dimension.flare.data.datasource.microblog.NotificationTimelineDataSource
 import dev.dimension.flare.data.datasource.microblog.PostDetailTabs
+import dev.dimension.flare.data.datasource.microblog.PostDetailTab
+import dev.dimension.flare.data.datasource.microblog.paging.PagingRequest
+import dev.dimension.flare.data.datasource.microblog.paging.PagingResult
 import dev.dimension.flare.data.datasource.microblog.PostEvent
+import dev.dimension.flare.ui.model.mapper.render
+import dev.dimension.flare.ui.model.asText
+import dev.dimension.flare.ui.model.bindMediaProxy
+import dev.dimension.flare.ui.render.toUi
+import kotlin.time.Instant
 import dev.dimension.flare.data.datasource.microblog.ProfileTab
 import dev.dimension.flare.data.datasource.microblog.datasource.ListDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.NotificationDataSource
@@ -99,7 +107,7 @@ internal open class MastodonDataSource(
     RelationDataSource,
     PostEventHandler.Handler {
     private val imageCompressor: ImageCompressor by koinInject()
-    private val service by lazy {
+    protected val service by lazy {
         MastodonService(
             proxy = ProxyRef.forAccount(accountKey),
             baseUrl = "https://$instance/",
@@ -173,6 +181,23 @@ internal open class MastodonDataSource(
         event: PostEvent,
         updater: DatabaseUpdater,
     ) {
+        if (event is PostEvent.Pleroma.React) {
+            val emoji = event.reaction.removePrefix(":").removeSuffix(":")
+            val result = if (event.hasReacted) {
+                service.removeEmojiReaction(event.postKey.id, emoji)
+            } else {
+                service.addEmojiReaction(event.postKey.id, emoji)
+            }
+            val rendered = result.render(accountKey.host, accountKey)
+            updater.updateCache(event.postKey) { current ->
+                if (current is UiTimelineV2.Post && rendered is UiTimelineV2.Post) {
+                    current.copy(emojiReactions = rendered.emojiReactions)
+                } else {
+                    current
+                }
+            }
+            return
+        }
         require(event is PostEvent.Mastodon)
         when (event) {
             is PostEvent.Mastodon.AcceptFollowRequest -> {
@@ -282,8 +307,8 @@ internal open class MastodonDataSource(
             statusOnly = false,
         )
 
-    override suspend fun postDetailTabs(statusKey: MicroBlogKey): PostDetailTabs? =
-        mastodonPostDetailTabs(
+    override suspend fun postDetailTabs(statusKey: MicroBlogKey): PostDetailTabs? {
+        val tabs = mastodonPostDetailTabs(
             service = service,
             host = accountKey.host,
             statusKey = statusKey,
@@ -291,6 +316,38 @@ internal open class MastodonDataSource(
             includeQuotes = quoteSupport.isAvailable(),
             repliesLoader = { context(statusKey) },
         )
+        if (this is PleromaDataSource) return tabs
+        val status = service.lookupStatus(statusKey.id)
+        if (status.account?.id != accountKey.id || status.emojiReactions == null) return tabs
+        val reactionTab = PostDetailTab(id = "reactions", title = UiStrings.Reactions.asText()) {
+            object : RemoteLoader<UiTimelineV2> {
+                override suspend fun load(pageSize: Int, request: PagingRequest): PagingResult<UiTimelineV2> {
+                    if (request is PagingRequest.Prepend) return PagingResult(endOfPaginationReached = true)
+                    var cursor = (request as? PagingRequest.Append)?.nextKey
+                    while (true) {
+                        val page = service.reactionNotifications(maxId = cursor)
+                        val next = page.lastOrNull()?.id?.takeUnless { it == cursor }
+                        val rows = page.filter { it.type == "emoji_reaction" && it.status?.id == statusKey.id }
+                            .mapNotNull { notification ->
+                                val account = notification.account ?: return@mapNotNull null
+                                val profile = account.render(accountKey = accountKey, host = accountKey.host)
+                                UiTimelineV2.User(
+                                    value = profile,
+                                    createdAt = Instant.DISTANT_PAST.toUi(),
+                                    statusKey = MicroBlogKey(notification.id ?: profile.key.id, accountKey.host),
+                                    accountType = AccountType.Specific(accountKey),
+                                ).bindMediaProxy()
+                            }
+                        if (rows.isNotEmpty() || next == null || page.size < 80) {
+                            return PagingResult(data = rows, nextKey = next, endOfPaginationReached = next == null || page.size < 80)
+                        }
+                        cursor = next
+                    }
+                }
+            }
+        }
+        return tabs.copy(tabs = tabs.tabs + reactionTab)
+    }
 
     override suspend fun publish(
         data: ComposeData,

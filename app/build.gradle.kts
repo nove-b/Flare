@@ -22,7 +22,8 @@ plugins {
 
 flare {
     namespace = "dev.dimension.flare"
-    applicationId = "dev.dimension.flare"
+    // Keep custom APKs installable alongside the upstream Flare app.
+    applicationId = "dev.dimension.flare.nove"
 }
 
 // START Non-FOSS component

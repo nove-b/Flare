@@ -83,7 +83,11 @@ public class AddReactionPresenter(
                                 val count =
                                     post.emojiReactions.sumOf { it.count.value }
                                 postDataSource.postEventHandler.handleEvent(
-                                    PostEvent.Misskey.React(
+                                    if (post.platformId == "Mastodon") PostEvent.Pleroma.React(
+                                        postKey = statusKey,
+                                        hasReacted = hasReacted,
+                                        reaction = emoji.shortcode,
+                                    ) else PostEvent.Misskey.React(
                                         postKey = statusKey,
                                         hasReacted = hasReacted,
                                         reaction = emoji.shortcode,

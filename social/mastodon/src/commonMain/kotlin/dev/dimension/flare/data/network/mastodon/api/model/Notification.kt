@@ -5,6 +5,15 @@ import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
 @Serializable
+internal data class ReactionNotification(
+    val id: String? = null,
+    val type: String? = null,
+    val account: Account? = null,
+    val status: Status? = null,
+    val emoji: String? = null,
+)
+
+@Serializable
 internal data class Notification(
     val id: String? = null,
     val type: NotificationTypes? = null,

@@ -401,9 +401,7 @@ private fun Status.renderStatus(
         } else {
             false
         }
-//    val canReact = dataSource is StatusEvent.Pleroma
-    // TODO: there are too many actions for Pleroma, disable for now
-    val canReact = false
+    val canReact = emojiReactions != null
     val statusKey =
         MicroBlogKey(
             id = id ?: throw IllegalArgumentException("mastodon Status.id should not be null"),
@@ -434,7 +432,7 @@ private fun Status.renderStatus(
                             accountKey = accountKey,
                             PostEvent.Pleroma.React(
                                 postKey = statusKey,
-                                hasReacted = true,
+                                hasReacted = it.me ?: false,
                                 reaction = it.name.orEmpty(),
                             ),
                         ),

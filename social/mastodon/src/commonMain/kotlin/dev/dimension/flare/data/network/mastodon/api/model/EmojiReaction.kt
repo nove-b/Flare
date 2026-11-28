@@ -9,4 +9,5 @@ internal data class EmojiReaction(
     val count: Long? = null,
     val me: Boolean? = null,
     val url: String? = null,
+    val accounts: List<Account> = emptyList(),
 )

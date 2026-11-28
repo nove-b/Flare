@@ -53,6 +53,13 @@ internal interface TimelineResources {
     ): MastodonPaging<Status>
 
     @GET("api/v1/notifications")
+    suspend fun reactionNotifications(
+        @Query("max_id") maxId: String? = null,
+        @Query("limit") limit: Int = 80,
+        @Query("types[]") types: List<String> = listOf("emoji_reaction"),
+    ): List<dev.dimension.flare.data.network.mastodon.api.model.ReactionNotification>
+
+    @GET("api/v1/notifications")
     suspend fun notification(
         @Query("max_id") max_id: String? = null,
         @Query("since_id") since_id: String? = null,
